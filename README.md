@@ -1,69 +1,117 @@
 # Vesper
 
-Vesper is a fast, single binary Windows auditor that enumerates local privilege escalation and persistence surface on the host it runs on and reports severity ranked, MITRE ATT&CK mapped findings.
+Vesper is a Windows privilege escalation and persistence auditor. It is a single
+binary, `vesper.exe`, that runs a set of focused checks against the local host and
+reports severity ranked findings, each tagged with MITRE ATT&CK techniques and a
+remediation hint, in several formats.
 
-It is read only. It inspects the registry, services, drivers, scheduled tasks, tokens, named pipes and a handful of on disk locations, and it never modifies the system.
+It is built for defenders hardening a machine, for red teamers mapping a foothold,
+and for anyone who wants a fast, read only picture of the local attack surface.
+
+## What it does
+
+Vesper answers one question: **if I landed on this machine as a normal user, how
+could I become SYSTEM, and how could I stay?** It walks the parts of Windows that
+local privilege escalation and persistence rely on and reports what it finds:
+
+* Services with unquoted image paths or binaries an unprivileged user can replace.
+* Known vulnerable signed drivers present on the host (the BYOVD attack surface).
+* Processes holding privileges that lead to SYSTEM, such as impersonation, debug,
+  backup, and driver load.
+* Autostart, scheduled task, COM, and logon hooks that point at writable locations.
+* Credential leftovers such as autologon secrets, Group Policy Preferences
+  passwords, and unattend files.
+* Hardening posture: Defender, UAC, LSA protection, SMB, WinRM, PowerShell logging,
+  the firewall, and the print spooler.
+
+Where a weakness depends on being able to write somewhere, Vesper does not stop at
+the path name. It performs a live access check against the real ACL and marks the
+finding **exploitable** only when the current user can actually write the target.
 
 ## Download
 
-Grab the latest build from the [Releases page](https://github.com/pwnedl0l/vesper/releases/latest):
+Grab `vesper.exe` from the [latest release](https://github.com/pwnedl0l/vesper/releases/latest).
+There is nothing to install and no runtime to add.
 
-| File | For |
-| --- | --- |
-| `vesper.exe` | Intel / AMD 64 bit Windows (most machines) |
-| `vesper-arm64.exe` | ARM64 Windows |
-| `SHA256SUMS.txt` | checksums to verify your download |
+## Running it
 
-Verify the file before running it:
+Vesper is a command line tool. Open a terminal, ideally **PowerShell as
+Administrator** for full visibility, and run it there:
 
-```cmd
-certutil -hashfile vesper.exe SHA256
+```powershell
+.\vesper.exe
 ```
 
-Compare the printed hash against the matching line in `SHA256SUMS.txt`.
+If you double click the file in Explorer instead, Vesper notices it owns the
+console window, keeps it open, and waits for you to press Enter, so the report does
+not vanish before you can read it.
 
-## Usage
+Common invocations:
 
-```cmd
-vesper.exe                       :: run every probe, console output
-vesper.exe --help                :: full option list
-vesper.exe --list                :: list all probes
-vesper.exe --services --tokens   :: run specific probes
+```powershell
+.\vesper.exe                         # run every check, console output
+.\vesper.exe --services --tokens     # run only the named checks
+.\vesper.exe --only-exploitable      # show only findings confirmed writable
+.\vesper.exe --help                  # full flag reference
 ```
 
-Run from an elevated prompt for full visibility; an unelevated run still works but sees less of other processes and protected keys.
+Write a shareable report you can open in a browser:
 
-### Common options
-
-| Option | Effect |
-| --- | --- |
-| `--format <fmt>` | `console` (default), `json`, `markdown`, `sarif`, `html`, `csv` |
-| `--output <path>` | write the report to a file |
-| `--min-severity <lvl>` | drop findings below `info` / `low` / `medium` / `high` / `critical` |
-| `--fail-on <lvl>` | exit non zero if any finding reaches a level (CI gate) |
-| `--baseline <file.json>` | diff against a prior JSON report and mark new / fixed |
-| `--new-only` | with `--baseline`, show only findings new since it |
-| `--suppress <file>` | hide accepted findings by id, `module:title`, or module |
-| `--config <file>` | load defaults and named probe profiles from JSON |
-| `--explain <probe>` | show a probe's ATT&CK mapping and remediation |
-| `--checklist` | print the Windows LPE surface research checklist |
-
-```cmd
-vesper.exe --min-severity high --fail-on high
-vesper.exe --format html --output report.html
-vesper.exe --format sarif --output vesper.sarif
+```powershell
+.\vesper.exe --format html --output vesper-report.html
 ```
 
-Status output goes to stderr, so the chosen format on stdout stays clean and pipeable.
+Write a remediation plan:
 
-## What it checks
+```powershell
+.\vesper.exe --fix-script remediate.ps1
+```
 
-Services, drivers, tokens, COM registrations, Run keys, scheduled tasks, Winlogon and IFEO autoruns, PATH planting, the AlwaysInstallElevated policy, UAC and token policy, LSA and credential protection, autologon secrets, firewall and RDP exposure, named pipes, Group Policy Preference passwords, WSUS over plain HTTP, leftover answer files, Defender posture, PowerShell logging, SMBv1, WinRM, and the print spooler. Run `vesper.exe --list` for the full set.
+## Findings and severity
+
+Every finding is ranked `INFO`, `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`, tagged with
+MITRE ATT&CK techniques, and carries a remediation hint. Each run ends with a per
+severity summary plus a risk score from 0 to 100 and a grade from A to F. Reports
+also record whether the scan ran elevated, since a scan that is not elevated has
+limited visibility into other processes' tokens and protected keys.
+
+Useful flags:
+
+* `--only-exploitable` shows only findings confirmed writable or plantable.
+* `--min-severity <level>` hides anything below the given level.
+* `--fail-on <level>` exits non zero when any finding reaches that level, for CI.
+* `--fix-script <file>` writes a safe, advisory PowerShell remediation plan.
+* `--format <console|json|sarif|markdown|html|csv>` selects the output format.
+* `--check-update` compares your build with the latest release.
+
+Run `.\vesper.exe --help` for the full list, or `.\vesper.exe --explain <check>`
+for any check's ATT&CK mapping and remediation.
 
 ## Output formats
 
-Console, JSON, SARIF 2.1.0 (for VS Code and GitHub code scanning), Markdown, HTML, and CSV.
+Status output goes to stderr so the chosen format on stdout stays clean and
+pipeable. Console (the default) is severity tagged and colorized. JSON, SARIF
+2.1.0, Markdown, HTML, and CSV are all available through `--format`.
 
-## License
+```powershell
+.\vesper.exe --format html --output report.html
+.\vesper.exe --format sarif --output vesper.sarif
+```
 
-Free to use. See the release notes for each version's details.
+## Verifying your download
+
+Every release publishes `SHA256SUMS.txt`. Confirm your download matches before you
+run it:
+
+```powershell
+(Get-FileHash .\vesper.exe -Algorithm SHA256).Hash
+```
+
+Compare the printed hash to the entry in `SHA256SUMS.txt`.
+
+## Safety
+
+Vesper performs read only local enumeration of the registry, services, tokens,
+processes, and files, plus write access probes that open and immediately close a
+handle without writing. It does not modify the system, send any data off the host,
+or require network access except for the optional `--check-update` call.

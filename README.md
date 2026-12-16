@@ -1,5 +1,12 @@
 # Vesper
 
+[![Latest release](https://img.shields.io/github/v/release/pwnedl0l/vesper?sort=semver)](https://github.com/pwnedl0l/vesper/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/pwnedl0l/vesper/total)](https://github.com/pwnedl0l/vesper/releases)
+[![License](https://img.shields.io/github/license/pwnedl0l/vesper)](https://github.com/pwnedl0l/vesper/blob/main/LICENSE)
+[![Stars](https://img.shields.io/github/stars/pwnedl0l/vesper?style=flat)](https://github.com/pwnedl0l/vesper/stargazers)
+
+**A fast WinPEAS alternative for Windows: a single binary local privilege escalation (LPE) scanner, persistence hunter, and BYOVD checker with live ACL write checks and MITRE ATT&CK mapping.**
+
 Vesper is a Windows privilege escalation and persistence auditor. It is a single
 binary, `vesper.exe`, that runs a set of focused checks against the local host and
 reports severity ranked findings, each tagged with MITRE ATT&CK techniques and a
@@ -7,6 +14,63 @@ remediation hint, in several formats.
 
 It is built for defenders hardening a machine, for red teamers mapping a foothold,
 and for anyone who wants a fast, read only picture of the local attack surface.
+
+## Sample output
+
+A run prints severity tagged, colorized findings and ends with a risk score and an
+A to F grade:
+
+```text
+PS> .\vesper.exe --min-severity medium
+
+[::] Running 62 probe(s)...
+
+CRITICAL  spooler: Point and Print lets a standard user install a printer driver
+          T1547.012   fix: set RestrictDriverInstallationToAdministrators to 1
+HIGH      services: unquoted service path runs a binary a user can replace
+          UpdaterService   C:\Program Files\Acme\Updater Service\svc.exe
+          T1574.009   confirmed: a standard user can write this image
+HIGH      byovd: known vulnerable signed driver present on the host
+          RTCore64.sys   T1068
+MEDIUM    tokens: process holds SeImpersonatePrivilege, a path to SYSTEM
+          T1134.001
+MEDIUM    runkeys: logon autostart command resolves to a writable folder
+          HKCU Run value Sync   C:\Users\Public\sync.exe   T1547.001
+
+[::] Findings: 5   risk=78/100   grade=D   highest=CRITICAL
+```
+
+The same scan as machine readable JSON (`--format json`), ready for a SIEM or a
+pipeline:
+
+```json
+{
+  "tool": "vesper",
+  "build": "v1.1.0",
+  "host": { "hostname": "WORKSTATION", "user": "WORKSTATION\\user", "os": "windows", "arch": "amd64", "elevated": false },
+  "summary": { "total": 5, "highest_severity": "CRITICAL", "risk_score": 78, "grade": "D" },
+  "findings": [
+    {
+      "module": "services",
+      "severity": "HIGH",
+      "title": "unquoted service path runs a binary a standard user can replace",
+      "detail": "UpdaterService image C:\\Program Files\\Acme\\Updater Service\\svc.exe",
+      "mitre": ["T1574.009"],
+      "remediation": "quote the ImagePath, or tighten the ACL so only administrators can write it",
+      "status": "exploitable",
+      "fields": { "confirmed": "a standard user can write this image" }
+    },
+    {
+      "module": "byovd",
+      "severity": "HIGH",
+      "title": "known vulnerable signed driver present on the host",
+      "detail": "RTCore64.sys",
+      "mitre": ["T1068"],
+      "remediation": "remove the driver or block it with the Microsoft vulnerable driver blocklist"
+    }
+  ]
+}
+```
 
 ## What it does
 
@@ -32,6 +96,11 @@ finding **exploitable** only when the current user can actually write the target
 
 Grab `vesper.exe` from the [latest release](https://github.com/pwnedl0l/vesper/releases/latest).
 There is nothing to install and no runtime to add.
+
+On first download Chrome and Windows SmartScreen may show an unknown publisher
+notice, because the binary is not yet signed with a code signing certificate. It
+is not a detection. Verify the file against `SHA256SUMS.txt` (below), then choose
+**More info** and **Run anyway**.
 
 ## Running it
 

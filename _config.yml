@@ -1,0 +1,6 @@
+title: Vesper
+description: A fast WinPEAS alternative for Windows. A single binary local privilege escalation (LPE) scanner, persistence hunter, and BYOVD checker with live ACL write checks and MITRE ATT&CK mapping.
+theme: jekyll-theme-cayman
+show_downloads: true
+plugins:
+  - jekyll-seo-tag
